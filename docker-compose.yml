@@ -1,0 +1,60 @@
+version: "3.9"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: digikala-mysql
+
+    env_file:
+      - .env
+    # متغیرهای محیطی از .env
+
+    ports:
+      - "3306:3306"
+    # فقط برای debug لوکال
+    # در prod حذف میشه
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # دیتا + اسکریپت init
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: digikala-api
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # API فقط وقتی بالا بیاد که MySQL آماده است
+
+    env_file:
+      - .env
+
+    ports:
+      - "8080:8080"
+
+    restart: always
+    # اگر crash کرد دوباره بالا بیاد
+
+  migrate:
+    image: golang:1.23.0-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "
+      go install github.com/pressly/goose/v3/cmd/goose@latest &&
+      goose -dir migrations up
+      "
+
+volumes:
+  mysql_data:
